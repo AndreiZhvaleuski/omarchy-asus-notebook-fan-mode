@@ -1,0 +1,9 @@
+{
+  "tooltip": "ASUS fan: %1 — Fn+F5 to cycle",
+  "mode.silent": "Silent",
+  "mode.balanced": "Balanced",
+  "mode.turbo": "Turbo",
+  "mode.unknown": "Unknown",
+  "popup.title": "ASUS fan mode",
+  "popup.hint": "Fn+F5 cycles the modes"
+}

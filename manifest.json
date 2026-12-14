@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.andreizhvaleuski.asus-notebook-fan-mode",
+  "name": "ASUS Notebook Fan Mode",
+  "version": "1.0.0",
+  "author": "Andrei Zhvaleuski",
+  "description": "Shows the ASUS notebook fan profile, follows Fn+F5, and draws a vertical fan-mode OSD",
+  "kinds": ["bar-widget", "panel"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "panel": "Osd.qml"
+  },
+  "barWidget": {
+    "displayName": "ASUS Notebook Fan Mode",
+    "description": "Shows the ASUS notebook fan profile and follows Fn+F5",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showLabel": false
+    },
+    "schema": [
+      {
+        "key": "showLabel",
+        "type": "boolean",
+        "label": "Show label",
+        "description": "Show the mode name next to the fan icon.",
+        "defaultValue": false
+      }
+    ]
+  }
+}

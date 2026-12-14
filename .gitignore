@@ -1,0 +1,18 @@
+# OS and editor junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# QML build artifacts
+*.qmlc
+*.jsc
+.qmlcache/
+/build/
+
+# Logs and local output
+*.log
+/tmp/
+/preview/

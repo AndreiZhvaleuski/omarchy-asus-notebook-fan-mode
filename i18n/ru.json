@@ -1,0 +1,9 @@
+{
+  "tooltip": "Вентилятор ASUS: %1 — Fn+F5 для переключения",
+  "mode.silent": "Тихий",
+  "mode.balanced": "Сбалансированный",
+  "mode.turbo": "Турбо",
+  "mode.unknown": "Неизвестно",
+  "popup.title": "Режим вентилятора ASUS",
+  "popup.hint": "Fn+F5 переключает режимы"
+}
