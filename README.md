@@ -91,8 +91,8 @@ The OSD card uses a translucent `Commons.Color.popups.background` capped at
 alpha `0.35` and a `Border.surfaceSpec("popups", "border", ...)` border, so it
 follows the theme's popup border color and width. Omarchy's glassy surfaces
 also rely on Hyprland layer blur, and layer rules have to exist before the
-surface is drawn. On startup the plugin ensures one toggle file of its own
-exists:
+surface is drawn. Once the first valid fan mode is read, the plugin ensures one
+toggle file of its own exists (machines without the attribute never create it):
 
 ```
 ~/.local/state/omarchy/toggles/hypr/io-github-andreizhvaleuski-asus-notebook-fan-mode-osd-glassy.lua
@@ -100,8 +100,9 @@ exists:
 
 That file enables the shared Omarchy glass helper and a blur rule for the
 `io-github-andreizhvaleuski-asus-notebook-fan-mode-osd` layer namespace. The
-plugin calls `omarchy-restart-hyprctl` only when the toggle is first created, so
-subsequent shell starts do not reload Hyprland.
+toggle is created atomically under a lock, and the plugin calls
+`omarchy-restart-hyprctl` only when the toggle is first created, so subsequent
+shell starts do not reload Hyprland.
 
 Nothing under `/usr/share/omarchy` or `~/.config/hypr` is edited.
 
@@ -120,7 +121,7 @@ The kernel attribute uses the following values:
 | Value | Mode |
 | --- | --- |
 | `0` | Balanced |
-| `1` | Turbo |
+| `1` | Turbo (kernel `overboost`) |
 | `2` | Silent |
 
 Anything else, or a missing file, is treated as unknown and hides the widget.

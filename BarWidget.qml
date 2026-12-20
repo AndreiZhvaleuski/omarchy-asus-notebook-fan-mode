@@ -17,7 +17,8 @@ BarWidget {
   property int previewMode: -1
   readonly property int fileMode: {
     var value = parseInt(String(fanFile.text).trim(), 10)
-    return isNaN(value) ? -1 : value
+    if (isNaN(value)) return -1
+    return value === 0 || value === 1 || value === 2 ? value : -1
   }
   readonly property int mode: root.previewMode >= 0 ? root.previewMode : root.fileMode
 
@@ -42,7 +43,9 @@ BarWidget {
 
   // Ensure Hyprland's blur layer rule exists for the OSD. The script is
   // idempotent and only reloads Hyprland when the toggle file is created, so
-  // the per-monitor peers can all call it without repeated reloads.
+  // the per-monitor peers can all call it without repeated reloads. Sync only
+  // once a valid fan mode is present, so machines without the attribute are
+  // never touched.
   function syncOsdGlass() {
     if (!root.bar || root.previewMode >= 0) return
     var peers = typeof root.bar.moduleWidgets === "function"
@@ -107,7 +110,7 @@ BarWidget {
 
   Component.onCompleted: Qt.callLater(function() {
     root.lastAnnouncedMode = root.mode
-    root.syncOsdGlass()
+    if (root.mode >= 0) root.syncOsdGlass()
   })
 
   onModeChanged: {
@@ -115,6 +118,7 @@ BarWidget {
     if (root.mode < 0) return
     if (root.lastAnnouncedMode === -1) {
       root.lastAnnouncedMode = root.mode
+      root.syncOsdGlass()
       return
     }
     if (root.lastAnnouncedMode === root.mode) return
