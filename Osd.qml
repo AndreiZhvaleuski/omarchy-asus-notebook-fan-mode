@@ -46,11 +46,13 @@ Item {
       var p = JSON.parse(payloadJson || "{}")
       icon = p.icon === undefined ? "" : String(p.icon)
       message = p.message === undefined ? "" : String(p.message)
-      duration = p.duration === undefined ? 900 : Math.max(0, Number(p.duration) || 0)
+      var parsedDuration = Number(p.duration)
+      duration = isFinite(parsedDuration) && parsedDuration > 0 ? parsedDuration : 900
       opened = true
-      if (duration > 0) hideTimer.restart()
-      else hideTimer.stop()
-    } catch (e) {}
+      hideTimer.restart()
+    } catch (e) {
+      console.warn("Osd.open: invalid payload", e)
+    }
   }
 
   function close() {
