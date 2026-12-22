@@ -2,8 +2,20 @@
   "tooltip": "ASUS fan: %1 — Fn+F5 to cycle",
   "mode.silent": "Silent",
   "mode.balanced": "Balanced",
-  "mode.turbo": "Turbo",
+  "mode.overboost": "Overboost",
   "mode.unknown": "Unknown",
   "popup.title": "ASUS fan mode",
-  "popup.hint": "Fn+F5 cycles the modes"
+  "popup.hint": "Fn+F5 cycles the modes",
+  "popup.persistence.title": "Boot persistence",
+  "popup.persistence.off": "Off",
+  "popup.persistence.on": "On",
+  "popup.persistence.needsAttention": "Needs attention",
+  "popup.persistence.unknown": "Unknown",
+  "popup.persistence.offDetail": "Keep this mode after a reboot",
+  "popup.persistence.saved": "Saved at shutdown: %1",
+  "popup.persistence.noState": "Saves on the next clean shutdown",
+  "popup.persistence.inactive": "Service is not active",
+  "popup.persistence.enable": "Enable boot persistence…",
+  "popup.persistence.repair": "Repair persistence…",
+  "popup.persistence.commandHint": "Run from the repository: %1"
 }

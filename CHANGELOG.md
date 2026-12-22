@@ -4,6 +4,21 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.0 - 2026-12-20
+
+### Added
+
+- Optional root-installed systemd persistence companion to save the active fan
+  mode at clean shutdown and restore it at boot.
+- Popup footer showing whether boot persistence is enabled and which mode is
+  saved, with a one-click enable/repair action that opens a terminal.
+- Documentation for installing/removing the persistence companion and the
+  read-only plugin boundary.
+
+### Changed
+
+- Renamed the mode label from Turbo to Overboost to match the kernel naming.
+
 ## 1.0.1 - 2026-12-20
 
 ### Fixed

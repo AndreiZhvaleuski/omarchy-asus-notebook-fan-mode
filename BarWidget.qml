@@ -10,8 +10,10 @@ BarWidget {
   moduleName: "io.github.andreizhvaleuski.asus-notebook-fan-mode"
 
   readonly property string fanPath: "/sys/devices/platform/asus-nb-wmi/fan_boost_mode"
+  readonly property string statePath: "/var/lib/asus-fan-mode-persist/mode"
+  readonly property string persistService: "asus-fan-mode-persist.service"
 
-  // -1 = unknown, 0 = balanced, 1 = turbo, 2 = silent.
+  // -1 = unknown, 0 = balanced, 1 = overboost, 2 = silent.
   // previewMode lets `omarchy agent look plugin --set previewMode=N` render
   // each visual state without touching the fan mode or waiting for Fn+F5.
   property int previewMode: -1
@@ -29,6 +31,9 @@ BarWidget {
 
   readonly property string glassScriptPath:
     decodeURIComponent(String(Qt.resolvedUrl("osd-glass.sh")).replace(/^file:\/\//, ""))
+  readonly property string pluginDir:
+    decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/+$/, "")
+  readonly property string installerPath: root.pluginDir + "/scripts/install-persist.sh"
 
   visible: root.mode >= 0
   implicitWidth: button.implicitWidth
@@ -37,8 +42,86 @@ BarWidget {
   property bool popupOpen: false
   property int lastAnnouncedMode: -1
 
+  // Persistence status, read-only: systemctl exit codes and the saved-state
+  // file. Unknown until a query actually succeeds, so we never claim Off/On
+  // when systemctl is unavailable.
+  property bool persistenceEnabledKnown: false
+  property bool persistenceEnabled: false
+  property bool persistenceActiveKnown: false
+  property bool persistenceActive: false
+  property int savedMode: -1
+  property bool installerAvailable: false
+  property bool enabledRefreshPending: false
+  property bool activeRefreshPending: false
+  property bool installerRefreshPending: false
+
+  readonly property string persistenceStatus: {
+    if (!root.persistenceEnabledKnown) return "unknown"
+    if (!root.persistenceEnabled) return "off"
+    if (!root.persistenceActiveKnown) return "unknown"
+    return root.persistenceActive ? "on" : "attention"
+  }
+
+  readonly property color persistenceStatusColor: {
+    if (root.persistenceStatus === "on") return Commons.Color.accent
+    if (root.persistenceStatus === "attention") return Commons.Color.warning
+    return Util.alpha(Commons.Color.popups.text, 0.7)
+  }
+
+  readonly property string persistenceStatusText: {
+    if (root.persistenceStatus === "off") return strings.t("popup.persistence.off")
+    if (root.persistenceStatus === "on") return strings.t("popup.persistence.on")
+    if (root.persistenceStatus === "attention") return strings.t("popup.persistence.needsAttention")
+    return strings.t("popup.persistence.unknown")
+  }
+
+  readonly property string persistenceDetailText: {
+    if (root.persistenceStatus === "off") return strings.t("popup.persistence.offDetail")
+    if (root.persistenceStatus === "on") {
+      return root.savedMode >= 0
+        ? strings.t("popup.persistence.saved").arg(root.labelFor(root.savedMode))
+        : strings.t("popup.persistence.noState")
+    }
+    if (root.persistenceStatus === "attention") return strings.t("popup.persistence.inactive")
+    return ""
+  }
+
   function close() {
     root.popupOpen = false
+  }
+
+  function updateSavedMode(raw) {
+    var value = (raw === null || raw === undefined ? "" : String(raw)).trim()
+    if (value === "0") root.savedMode = 0
+    else if (value === "1") root.savedMode = 1
+    else if (value === "2") root.savedMode = 2
+    else root.savedMode = -1
+  }
+
+  function refreshEnabled() {
+    if (enabledProc.running) root.enabledRefreshPending = true
+    else enabledProc.running = true
+  }
+
+  function refreshActive() {
+    if (activeProc.running) root.activeRefreshPending = true
+    else activeProc.running = true
+  }
+
+  function refreshPersistenceStatus() {
+    root.refreshEnabled()
+    root.refreshActive()
+  }
+
+  function refreshInstaller() {
+    if (installerProc.running) root.installerRefreshPending = true
+    else installerProc.running = true
+  }
+
+  function launchInstaller() {
+    if (!root.installerAvailable) return
+    var command = "cd " + Util.shellQuote(root.pluginDir) + " && ./scripts/install-persist.sh"
+    Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", command])
   }
 
   // Ensure Hyprland's blur layer rule exists for the OSD. The script is
@@ -63,7 +146,7 @@ BarWidget {
 
   function labelFor(value) {
     if (value === 2) return strings.t("mode.silent")
-    if (value === 1) return strings.t("mode.turbo")
+    if (value === 1) return strings.t("mode.overboost")
     if (value === 0) return strings.t("mode.balanced")
     return strings.t("mode.unknown")
   }
@@ -111,7 +194,16 @@ BarWidget {
   Component.onCompleted: Qt.callLater(function() {
     root.lastAnnouncedMode = root.mode
     if (root.mode >= 0) root.syncOsdGlass()
+    root.refreshPersistenceStatus()
+    stateFile.reload()
+    root.refreshInstaller()
   })
+
+  onPopupOpenChanged: if (root.popupOpen) {
+    root.refreshPersistenceStatus()
+    stateFile.reload()
+    root.refreshInstaller()
+  }
 
   onModeChanged: {
     if (root.previewMode >= 0) return
@@ -129,6 +221,62 @@ BarWidget {
   Process {
     id: osdProc
     command: []
+  }
+
+  FileView {
+    id: stateFile
+    path: root.statePath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.updateSavedMode(text())
+    onLoadFailed: root.savedMode = -1
+  }
+
+  Process {
+    id: enabledProc
+    command: ["/usr/bin/systemctl", "is-enabled", "--quiet", root.persistService]
+    onExited: function(exitCode, exitStatus) {
+      if (exitStatus === 0) {
+        root.persistenceEnabledKnown = true
+        root.persistenceEnabled = exitCode === 0
+      } else {
+        root.persistenceEnabledKnown = false
+      }
+      if (root.enabledRefreshPending) {
+        root.enabledRefreshPending = false
+        Qt.callLater(root.refreshEnabled)
+      }
+    }
+  }
+
+  Process {
+    id: activeProc
+    command: ["/usr/bin/systemctl", "is-active", "--quiet", root.persistService]
+    onExited: function(exitCode, exitStatus) {
+      if (exitStatus === 0) {
+        root.persistenceActiveKnown = true
+        root.persistenceActive = exitCode === 0
+      } else {
+        root.persistenceActiveKnown = false
+      }
+      if (root.activeRefreshPending) {
+        root.activeRefreshPending = false
+        Qt.callLater(root.refreshActive)
+      }
+    }
+  }
+
+  Process {
+    id: installerProc
+    command: ["/usr/bin/test", "-x", root.installerPath]
+    onExited: function(exitCode, exitStatus) {
+      root.installerAvailable = exitStatus === 0 && exitCode === 0
+      if (root.installerRefreshPending) {
+        root.installerRefreshPending = false
+        Qt.callLater(root.refreshInstaller)
+      }
+    }
   }
 
   BarIconButton {
@@ -169,8 +317,16 @@ BarWidget {
         font.bold: true
       }
 
+      Text {
+        textFormat: Text.PlainText
+        text: strings.t("popup.hint")
+        color: Util.alpha(Commons.Color.popups.text, 0.7)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+      }
+
       Repeater {
-        model: [2, 0, 1] // Silent, Balanced, Turbo
+        model: [2, 0, 1] // Silent, Balanced, Overboost
         delegate: Rectangle {
           id: modeRow
           required property var modelData
@@ -209,9 +365,68 @@ BarWidget {
         }
       }
 
+      Rectangle {
+        width: column.width
+        height: Style.spacing.hairline
+        color: Util.alpha(Commons.Color.popups.text, 0.15)
+      }
+
+      Item {
+        width: column.width
+        height: Math.max(persistenceTitle.implicitHeight, persistenceStatusLabel.implicitHeight)
+
+        Text {
+          id: persistenceTitle
+          textFormat: Text.PlainText
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          text: strings.t("popup.persistence.title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        Text {
+          id: persistenceStatusLabel
+          textFormat: Text.PlainText
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.persistenceStatusText
+          color: root.persistenceStatusColor
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+      }
+
       Text {
+        visible: root.persistenceDetailText !== ""
+        width: column.width
         textFormat: Text.PlainText
-        text: strings.t("popup.hint")
+        wrapMode: Text.Wrap
+        text: root.persistenceDetailText
+        color: Util.alpha(Commons.Color.popups.text, 0.7)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+      }
+
+      Button {
+        visible: root.persistenceStatus !== "on" && root.installerAvailable
+        width: column.width
+        bordered: true
+        leftAlign: true
+        text: root.persistenceStatus === "attention"
+          ? strings.t("popup.persistence.repair")
+          : strings.t("popup.persistence.enable")
+        foreground: Commons.Color.popups.text
+        onClicked: root.launchInstaller()
+      }
+
+      Text {
+        visible: root.persistenceStatus !== "on" && !root.installerAvailable
+        width: column.width
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        text: strings.t("popup.persistence.commandHint").arg("./scripts/install-persist.sh")
         color: Util.alpha(Commons.Color.popups.text, 0.7)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption

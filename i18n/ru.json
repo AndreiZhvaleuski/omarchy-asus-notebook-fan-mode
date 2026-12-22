@@ -2,8 +2,20 @@
   "tooltip": "Вентилятор ASUS: %1 — Fn+F5 для переключения",
   "mode.silent": "Тихий",
   "mode.balanced": "Сбалансированный",
-  "mode.turbo": "Турбо",
+  "mode.overboost": "Овербуст",
   "mode.unknown": "Неизвестно",
   "popup.title": "Режим вентилятора ASUS",
-  "popup.hint": "Fn+F5 переключает режимы"
+  "popup.hint": "Fn+F5 переключает режимы",
+  "popup.persistence.title": "Сохранение при загрузке",
+  "popup.persistence.off": "Выкл.",
+  "popup.persistence.on": "Вкл.",
+  "popup.persistence.needsAttention": "Требует внимания",
+  "popup.persistence.unknown": "Неизвестно",
+  "popup.persistence.offDetail": "Сохранять этот режим после перезагрузки",
+  "popup.persistence.saved": "Сохранено при выключении: %1",
+  "popup.persistence.noState": "Сохранится при следующем корректном выключении",
+  "popup.persistence.inactive": "Служба не активна",
+  "popup.persistence.enable": "Включить сохранение при загрузке…",
+  "popup.persistence.repair": "Исправить сохранение…",
+  "popup.persistence.commandHint": "Запустите из репозитория: %1"
 }
