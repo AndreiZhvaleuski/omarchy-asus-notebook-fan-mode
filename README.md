@@ -13,7 +13,7 @@ when you cycle it, and shows a large vertical OSD with the new mode.
 - Large vertical OSD with the fan icon above the mode name, on a glassy
   theme-bordered card with Hyprland blur behind it.
 - Optional root-installed systemd companion that remembers the mode across a
-  clean reboot, with a popup status footer and one-click enable action.
+  clean reboot, with a popup status footer and one-click enable/remove actions.
 - English and Russian localization.
 
 ## Requirements
@@ -171,7 +171,7 @@ it by default; `--purge` removes `/var/lib/asus-fan-mode-persist/`. Re-run the
 installer only when `packaging/` or the installer changed; it is not needed for
 QML/i18n-only plugin updates.
 
-### Popup status and enable action
+### Popup status and actions
 
 The popup footer shows whether boot persistence is enabled and which mode is
 saved. Its status can be:
@@ -185,10 +185,14 @@ saved. Its status can be:
 The status is checked read-only when the popup opens and at startup, with no
 polling. When the installer files are present, the footer offers a one-click
 **Enable boot persistence…** (or **Repair persistence…** when the service needs
-attention) action. Clicking it opens a visible terminal in the plugin directory
-and runs `./scripts/install-persist.sh` as your user; the installer asks for
-`sudo` there. If the installer sources are missing, the popup shows the
-equivalent command to run from a repository checkout instead of a dead button.
+attention) action. When persistence is enabled — including while it needs
+attention — the footer also offers **Uninstall boot persistence…**. Clicking
+either action opens a visible terminal in the plugin directory and runs
+`./scripts/install-persist.sh` or `./scripts/uninstall-persist.sh` as your user;
+the script asks for `sudo` there. The uninstall action preserves saved state,
+matching `./scripts/uninstall-persist.sh` without `--purge`. If a script is
+missing, the popup shows the equivalent command to run from a repository
+checkout instead of a dead button.
 
 Manual runtime-copy installs include the installer and packaging source files
 as data so the popup action works. The plugin never executes those copies as

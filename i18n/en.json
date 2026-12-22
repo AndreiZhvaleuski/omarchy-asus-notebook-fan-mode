@@ -17,5 +17,6 @@
   "popup.persistence.inactive": "Service is not active",
   "popup.persistence.enable": "Enable boot persistence…",
   "popup.persistence.repair": "Repair persistence…",
+  "popup.persistence.uninstall": "Uninstall boot persistence…",
   "popup.persistence.commandHint": "Run from the repository: %1"
 }

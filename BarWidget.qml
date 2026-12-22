@@ -34,6 +34,7 @@ BarWidget {
   readonly property string pluginDir:
     decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/+$/, "")
   readonly property string installerPath: root.pluginDir + "/scripts/install-persist.sh"
+  readonly property string uninstallerPath: root.pluginDir + "/scripts/uninstall-persist.sh"
 
   visible: root.mode >= 0
   implicitWidth: button.implicitWidth
@@ -51,9 +52,13 @@ BarWidget {
   property bool persistenceActive: false
   property int savedMode: -1
   property bool installerAvailable: false
+  property bool installerAvailableKnown: false
+  property bool uninstallerAvailable: false
+  property bool uninstallerAvailableKnown: false
   property bool enabledRefreshPending: false
   property bool activeRefreshPending: false
   property bool installerRefreshPending: false
+  property bool uninstallerRefreshPending: false
 
   readonly property string persistenceStatus: {
     if (!root.persistenceEnabledKnown) return "unknown"
@@ -118,9 +123,20 @@ BarWidget {
     else installerProc.running = true
   }
 
+  function refreshUninstaller() {
+    if (uninstallerProc.running) root.uninstallerRefreshPending = true
+    else uninstallerProc.running = true
+  }
+
   function launchInstaller() {
     if (!root.installerAvailable) return
     var command = "cd " + Util.shellQuote(root.pluginDir) + " && ./scripts/install-persist.sh"
+    Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", command])
+  }
+
+  function launchUninstaller() {
+    if (!root.uninstallerAvailable) return
+    var command = "cd " + Util.shellQuote(root.pluginDir) + " && ./scripts/uninstall-persist.sh"
     Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", command])
   }
 
@@ -197,12 +213,14 @@ BarWidget {
     root.refreshPersistenceStatus()
     stateFile.reload()
     root.refreshInstaller()
+    root.refreshUninstaller()
   })
 
   onPopupOpenChanged: if (root.popupOpen) {
     root.refreshPersistenceStatus()
     stateFile.reload()
     root.refreshInstaller()
+    root.refreshUninstaller()
   }
 
   onModeChanged: {
@@ -271,10 +289,24 @@ BarWidget {
     id: installerProc
     command: ["/usr/bin/test", "-x", root.installerPath]
     onExited: function(exitCode, exitStatus) {
+      root.installerAvailableKnown = exitStatus === 0
       root.installerAvailable = exitStatus === 0 && exitCode === 0
       if (root.installerRefreshPending) {
         root.installerRefreshPending = false
         Qt.callLater(root.refreshInstaller)
+      }
+    }
+  }
+
+  Process {
+    id: uninstallerProc
+    command: ["/usr/bin/test", "-x", root.uninstallerPath]
+    onExited: function(exitCode, exitStatus) {
+      root.uninstallerAvailableKnown = exitStatus === 0
+      root.uninstallerAvailable = exitStatus === 0 && exitCode === 0
+      if (root.uninstallerRefreshPending) {
+        root.uninstallerRefreshPending = false
+        Qt.callLater(root.refreshUninstaller)
       }
     }
   }
@@ -410,7 +442,8 @@ BarWidget {
       }
 
       Button {
-        visible: root.persistenceStatus !== "on" && root.installerAvailable
+        visible: root.persistenceStatus !== "on" && root.installerAvailableKnown
+          && root.installerAvailable
         width: column.width
         bordered: true
         leftAlign: true
@@ -421,12 +454,36 @@ BarWidget {
         onClicked: root.launchInstaller()
       }
 
+      Button {
+        visible: root.persistenceEnabledKnown && root.persistenceEnabled
+          && root.uninstallerAvailableKnown && root.uninstallerAvailable
+        width: column.width
+        bordered: true
+        leftAlign: true
+        text: strings.t("popup.persistence.uninstall")
+        foreground: Commons.Color.popups.text
+        onClicked: root.launchUninstaller()
+      }
+
       Text {
-        visible: root.persistenceStatus !== "on" && !root.installerAvailable
+        visible: root.persistenceStatus !== "on" && root.installerAvailableKnown
+          && !root.installerAvailable
         width: column.width
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         text: strings.t("popup.persistence.commandHint").arg("./scripts/install-persist.sh")
+        color: Util.alpha(Commons.Color.popups.text, 0.7)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+      }
+
+      Text {
+        visible: root.persistenceEnabledKnown && root.persistenceEnabled
+          && root.uninstallerAvailableKnown && !root.uninstallerAvailable
+        width: column.width
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        text: strings.t("popup.persistence.commandHint").arg("./scripts/uninstall-persist.sh")
         color: Util.alpha(Commons.Color.popups.text, 0.7)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption

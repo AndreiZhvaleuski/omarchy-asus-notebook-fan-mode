@@ -17,5 +17,6 @@
   "popup.persistence.inactive": "Служба не активна",
   "popup.persistence.enable": "Включить сохранение при загрузке…",
   "popup.persistence.repair": "Исправить сохранение…",
+  "popup.persistence.uninstall": "Удалить сохранение при загрузке…",
   "popup.persistence.commandHint": "Запустите из репозитория: %1"
 }

@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.2.0 - 2026-12-22
+
+### Added
+
+- One-click **Uninstall boot persistence…** action in the popup footer when
+  persistence is enabled (including while it needs attention), opening
+  `./scripts/uninstall-persist.sh` in a visible terminal while preserving saved
+  state.
+
 ## 1.1.0 - 2026-12-20
 
 ### Added
