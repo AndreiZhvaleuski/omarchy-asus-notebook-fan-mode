@@ -12,8 +12,9 @@ when you cycle it, and shows a large vertical OSD with the new mode.
   so the bar stays event-driven instead of polling.
 - Large vertical OSD with the fan icon above the mode name, on a glassy
   theme-bordered card with Hyprland blur behind it.
-- Optional root-installed systemd companion that remembers the mode across a
-  clean reboot, with a popup status footer and one-click enable/remove actions.
+- Optional root-installed systemd companion that saves the mode as it changes
+  and restores it across reboots, with a popup status footer and one-click
+  enable/repair/remove actions.
 - English and Russian localization.
 
 ## Requirements
@@ -53,9 +54,9 @@ omarchy bar move io.github.andreizhvaleuski.asus-notebook-fan-mode --section rig
 
 `scripts/install.sh` copies only the runtime files (`manifest.json`,
 `BarWidget.qml`, `Osd.qml`, `osd-glass.sh`, and `i18n/*.json`) plus installer
-data for the popup's enable action (`scripts/install-persist.sh`,
+data for the popup's enable/repair/uninstall actions (`scripts/install-persist.sh`,
 `scripts/uninstall-persist.sh`, `packaging/libexec/asus-fan-mode-persist`, and
-`packaging/systemd/asus-fan-mode-persist.service`) into
+the three `packaging/systemd/asus-fan-mode-persist*` units) into
 `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.andreizhvaleuski.asus-notebook-fan-mode/`,
 preserving relative paths and executable modes. The installer data is copied as
 data only; `omarchy-shell` never loads it, and root never executes the
@@ -139,53 +140,73 @@ Nothing under `/usr/share/omarchy` or `~/.config/hypr` is edited.
 
 The plugin itself is read-only. An optional, explicitly installed root-owned
 systemd companion remembers the active mode (the saved value `0`, `1`, or `2`)
-across a clean shutdown or reboot: it saves the mode at clean shutdown and
-restores it at boot. There is no continuous watcher in this version, so a hard
-power loss or hard crash keeps the previously saved mode. On a first boot with
-no saved state, restore is a no-op and leaves the firmware default in place.
+across reboots. A `systemd.path` unit watches the sysfs attribute and triggers a
+save immediately whenever the mode changes; the save helper rereads the
+attribute after writing and retries until the saved value matches a stable
+current value. A final save at clean shutdown remains as a fallback, and restore
+writes the saved mode at boot. Because changes are saved as they happen, a hard
+power loss or crash keeps the last saved mode instead of losing a mode change.
+On a boot with no saved state, restore is a no-op and leaves the firmware
+default in place.
 
-Install or remove it from a repository checkout. Run these interactively as
-your user; they prompt for `sudo` as needed:
+Install, upgrade, or remove it from a repository checkout. Run these
+interactively as your user; they prompt for `sudo` as needed:
 
 ```bash
-./scripts/install-persist.sh                # or: make -f scripts/Makefile install-persist
+./scripts/install-persist.sh                # install or upgrade; or: make -f scripts/Makefile install-persist
 ./scripts/uninstall-persist.sh              # or: make -f scripts/Makefile uninstall-persist
 ./scripts/uninstall-persist.sh --purge      # also remove the saved state
 ```
 
-The installer places two root-owned files:
+The installer places four root-owned files:
 
 - helper `packaging/libexec/asus-fan-mode-persist` at
   `/usr/local/libexec/asus-fan-mode-persist` (mode `0755`, `root:root`)
-- unit `packaging/systemd/asus-fan-mode-persist.service` at
-  `/etc/systemd/system/asus-fan-mode-persist.service` (mode `0644`,
+- restore/shutdown-fallback unit `packaging/systemd/asus-fan-mode-persist.service`
+  at `/etc/systemd/system/asus-fan-mode-persist.service` (mode `0644`,
+  `root:root`)
+- save unit `packaging/systemd/asus-fan-mode-persist-save.service` at
+  `/etc/systemd/system/asus-fan-mode-persist-save.service` (mode `0644`,
+  `root:root`; triggered on demand, not enabled directly)
+- watch unit `packaging/systemd/asus-fan-mode-persist-watch.path` at
+  `/etc/systemd/system/asus-fan-mode-persist-watch.path` (mode `0644`,
   `root:root`)
 
-and enables and starts `asus-fan-mode-persist.service`. The unit is a `oneshot`
-service held active with `RemainAfterExit=yes` so it can save the mode at
-shutdown; there is no resident daemon, and no udev, polkit, or sudoers changes
-are made.
+and enables and starts `asus-fan-mode-persist.service` and
+`asus-fan-mode-persist-watch.path`. The main unit is a `oneshot` service held
+active with `RemainAfterExit=yes` so it can also save at shutdown; the watch
+path is event-driven through inotify, with no polling and no resident custom
+daemon. No udev, polkit, or sudoers changes are made.
+
+Re-running `./scripts/install-persist.sh` upgrades an existing installation in
+place: it installs/overwrites the helper and all three units, enables the watch
+path, saves the current mode before restarting the services, restarts both
+persistent units, and leaves matching state untouched. Saving before the restart
+preserves the active session mode even if the old service was stopped, and
+seeds state on a fresh install. Re-run the installer when `packaging/` or the
+installer changed; it is not needed for QML/i18n-only plugin updates.
 
 Saved state lives at `/var/lib/asus-fan-mode-persist/mode`. Uninstall preserves
-it by default; `--purge` removes `/var/lib/asus-fan-mode-persist/`. Re-run the
-installer only when `packaging/` or the installer changed; it is not needed for
-QML/i18n-only plugin updates.
+it by default; `--purge` removes `/var/lib/asus-fan-mode-persist/`.
 
 ### Popup status and actions
 
-The popup footer shows whether boot persistence is enabled and which mode is
-saved. Its status can be:
+The popup footer shows only whether boot persistence is healthy; it does not
+repeat the saved mode while everything works, since the highlighted row already
+shows the current mode. Its status can be:
 
-- `Off` — the service is not enabled or not installed.
-- `On` — enabled and active, with the saved mode (or "Saves on the next clean
-  shutdown" before the first save).
-- `Needs attention` — enabled but the service is inactive or failed.
-- `Unknown` — the systemd status could not be read.
+- `Off` — neither the main service nor the watch path is enabled/installed.
+- `On` — both units are enabled and active, the save helper has not failed, and
+  the current mode matches the saved state.
+- `Needs attention` — persistence is partially installed, a unit is inactive or
+  failed, saving failed, or the current mode does not match the saved state.
+  A concise detail line explains the failure, with **Repair persistence…**.
+- `Unknown` — the systemd status or saved state could not be read.
 
 The status is checked read-only when the popup opens and at startup, with no
 polling. When the installer files are present, the footer offers a one-click
-**Enable boot persistence…** (or **Repair persistence…** when the service needs
-attention) action. When persistence is enabled — including while it needs
+**Enable boot persistence…** (or **Repair persistence…** when attention is
+needed) action. When persistence is installed — including while it needs
 attention — the footer also offers **Uninstall boot persistence…**. Clicking
 either action opens a visible terminal in the plugin directory and runs
 `./scripts/install-persist.sh` or `./scripts/uninstall-persist.sh` as your user;

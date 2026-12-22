@@ -4,6 +4,29 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.0 - 2026-12-22
+
+### Added
+
+- Event-driven `systemd.path` watcher and `asus-fan-mode-persist-save.service`
+  that save the active fan mode immediately whenever it changes, with the
+  existing shutdown save retained as a final fallback.
+- Installer now upgrades an existing persistence installation in place by
+  installing/enabling the watch path unit, saving the current mode before
+  restarting both persistent units, and leaving matching state untouched.
+
+### Changed
+
+- The persistence helper verifies that the mode did not change while saving,
+  retries until the saved value is stable, skips rewriting an already matching
+  state file, and returns non-zero on save/restore failures.
+- The popup no longer shows the saved mode while persistence is healthy. It
+  shows `Needs attention` with a failure detail only for an inactive service,
+  failed save, or current mode that does not match saved state.
+- Persistence status checks now cover both the main service and the watch path
+  unit; uninstall removes the save service and watch path while preserving
+  state unless `--purge` is passed.
+
 ## 1.2.0 - 2026-12-22
 
 ### Added

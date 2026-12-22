@@ -12,6 +12,8 @@ BarWidget {
   readonly property string fanPath: "/sys/devices/platform/asus-nb-wmi/fan_boost_mode"
   readonly property string statePath: "/var/lib/asus-fan-mode-persist/mode"
   readonly property string persistService: "asus-fan-mode-persist.service"
+  readonly property string saveService: "asus-fan-mode-persist-save.service"
+  readonly property string watchUnit: "asus-fan-mode-persist-watch.path"
 
   // -1 = unknown, 0 = balanced, 1 = overboost, 2 = silent.
   // previewMode lets `omarchy agent look plugin --set previewMode=N` render
@@ -46,25 +48,45 @@ BarWidget {
   // Persistence status, read-only: systemctl exit codes and the saved-state
   // file. Unknown until a query actually succeeds, so we never claim Off/On
   // when systemctl is unavailable.
-  property bool persistenceEnabledKnown: false
-  property bool persistenceEnabled: false
-  property bool persistenceActiveKnown: false
-  property bool persistenceActive: false
+  property bool mainEnabledKnown: false
+  property bool mainEnabled: false
+  property bool watchEnabledKnown: false
+  property bool watchEnabled: false
+  property bool mainActiveKnown: false
+  property bool mainActive: false
+  property bool watchActiveKnown: false
+  property bool watchActive: false
+  property bool saveFailedKnown: false
+  property bool saveFailed: false
   property int savedMode: -1
   property bool installerAvailable: false
   property bool installerAvailableKnown: false
   property bool uninstallerAvailable: false
   property bool uninstallerAvailableKnown: false
-  property bool enabledRefreshPending: false
-  property bool activeRefreshPending: false
+  property bool mainEnabledRefreshPending: false
+  property bool watchEnabledRefreshPending: false
+  property bool mainActiveRefreshPending: false
+  property bool watchActiveRefreshPending: false
+  property bool saveFailedRefreshPending: false
   property bool installerRefreshPending: false
   property bool uninstallerRefreshPending: false
 
+  readonly property bool persistenceEnabledKnown: root.mainEnabledKnown && root.watchEnabledKnown
+  readonly property bool persistenceEnabled: root.mainEnabled && root.watchEnabled
+  readonly property bool persistenceInstalled: root.mainEnabled || root.watchEnabled
+  readonly property bool persistenceActiveKnown: root.mainActiveKnown && root.watchActiveKnown
+  readonly property bool persistenceActive: root.mainActive && root.watchActive
+
   readonly property string persistenceStatus: {
     if (!root.persistenceEnabledKnown) return "unknown"
-    if (!root.persistenceEnabled) return "off"
+    if (!root.mainEnabled && !root.watchEnabled) return "off"
+    if (!root.mainEnabled || !root.watchEnabled) return "attention"
     if (!root.persistenceActiveKnown) return "unknown"
-    return root.persistenceActive ? "on" : "attention"
+    if (!root.persistenceActive) return "attention"
+    if (!root.saveFailedKnown) return "unknown"
+    if (root.saveFailed) return "attention"
+    if (root.mode >= 0 && root.savedMode !== root.mode) return "attention"
+    return "on"
   }
 
   readonly property color persistenceStatusColor: {
@@ -82,12 +104,16 @@ BarWidget {
 
   readonly property string persistenceDetailText: {
     if (root.persistenceStatus === "off") return strings.t("popup.persistence.offDetail")
-    if (root.persistenceStatus === "on") {
-      return root.savedMode >= 0
-        ? strings.t("popup.persistence.saved").arg(root.labelFor(root.savedMode))
-        : strings.t("popup.persistence.noState")
+    if (root.persistenceStatus === "attention") {
+      if (root.mainEnabled !== root.watchEnabled)
+        return strings.t("popup.persistence.incomplete")
+      if (root.persistenceActiveKnown && !root.persistenceActive)
+        return strings.t("popup.persistence.inactive")
+      if (root.mode >= 0 && root.savedMode !== root.mode)
+        return strings.t("popup.persistence.notSaved")
+      if (root.saveFailedKnown && root.saveFailed)
+        return strings.t("popup.persistence.saveFailed")
     }
-    if (root.persistenceStatus === "attention") return strings.t("popup.persistence.inactive")
     return ""
   }
 
@@ -103,19 +129,37 @@ BarWidget {
     else root.savedMode = -1
   }
 
-  function refreshEnabled() {
-    if (enabledProc.running) root.enabledRefreshPending = true
-    else enabledProc.running = true
+  function refreshMainEnabled() {
+    if (mainEnabledProc.running) root.mainEnabledRefreshPending = true
+    else mainEnabledProc.running = true
   }
 
-  function refreshActive() {
-    if (activeProc.running) root.activeRefreshPending = true
-    else activeProc.running = true
+  function refreshWatchEnabled() {
+    if (watchEnabledProc.running) root.watchEnabledRefreshPending = true
+    else watchEnabledProc.running = true
+  }
+
+  function refreshMainActive() {
+    if (mainActiveProc.running) root.mainActiveRefreshPending = true
+    else mainActiveProc.running = true
+  }
+
+  function refreshWatchActive() {
+    if (watchActiveProc.running) root.watchActiveRefreshPending = true
+    else watchActiveProc.running = true
+  }
+
+  function refreshSaveFailed() {
+    if (saveFailedProc.running) root.saveFailedRefreshPending = true
+    else saveFailedProc.running = true
   }
 
   function refreshPersistenceStatus() {
-    root.refreshEnabled()
-    root.refreshActive()
+    root.refreshMainEnabled()
+    root.refreshWatchEnabled()
+    root.refreshMainActive()
+    root.refreshWatchActive()
+    root.refreshSaveFailed()
   }
 
   function refreshInstaller() {
@@ -252,35 +296,86 @@ BarWidget {
   }
 
   Process {
-    id: enabledProc
+    id: mainEnabledProc
     command: ["/usr/bin/systemctl", "is-enabled", "--quiet", root.persistService]
     onExited: function(exitCode, exitStatus) {
       if (exitStatus === 0) {
-        root.persistenceEnabledKnown = true
-        root.persistenceEnabled = exitCode === 0
+        root.mainEnabledKnown = true
+        root.mainEnabled = exitCode === 0
       } else {
-        root.persistenceEnabledKnown = false
+        root.mainEnabledKnown = false
       }
-      if (root.enabledRefreshPending) {
-        root.enabledRefreshPending = false
-        Qt.callLater(root.refreshEnabled)
+      if (root.mainEnabledRefreshPending) {
+        root.mainEnabledRefreshPending = false
+        Qt.callLater(root.refreshMainEnabled)
       }
     }
   }
 
   Process {
-    id: activeProc
+    id: watchEnabledProc
+    command: ["/usr/bin/systemctl", "is-enabled", "--quiet", root.watchUnit]
+    onExited: function(exitCode, exitStatus) {
+      if (exitStatus === 0) {
+        root.watchEnabledKnown = true
+        root.watchEnabled = exitCode === 0
+      } else {
+        root.watchEnabledKnown = false
+      }
+      if (root.watchEnabledRefreshPending) {
+        root.watchEnabledRefreshPending = false
+        Qt.callLater(root.refreshWatchEnabled)
+      }
+    }
+  }
+
+  Process {
+    id: mainActiveProc
     command: ["/usr/bin/systemctl", "is-active", "--quiet", root.persistService]
     onExited: function(exitCode, exitStatus) {
       if (exitStatus === 0) {
-        root.persistenceActiveKnown = true
-        root.persistenceActive = exitCode === 0
+        root.mainActiveKnown = true
+        root.mainActive = exitCode === 0
       } else {
-        root.persistenceActiveKnown = false
+        root.mainActiveKnown = false
       }
-      if (root.activeRefreshPending) {
-        root.activeRefreshPending = false
-        Qt.callLater(root.refreshActive)
+      if (root.mainActiveRefreshPending) {
+        root.mainActiveRefreshPending = false
+        Qt.callLater(root.refreshMainActive)
+      }
+    }
+  }
+
+  Process {
+    id: watchActiveProc
+    command: ["/usr/bin/systemctl", "is-active", "--quiet", root.watchUnit]
+    onExited: function(exitCode, exitStatus) {
+      if (exitStatus === 0) {
+        root.watchActiveKnown = true
+        root.watchActive = exitCode === 0
+      } else {
+        root.watchActiveKnown = false
+      }
+      if (root.watchActiveRefreshPending) {
+        root.watchActiveRefreshPending = false
+        Qt.callLater(root.refreshWatchActive)
+      }
+    }
+  }
+
+  Process {
+    id: saveFailedProc
+    command: ["/usr/bin/systemctl", "is-failed", "--quiet", root.saveService]
+    onExited: function(exitCode, exitStatus) {
+      if (exitStatus === 0) {
+        root.saveFailedKnown = true
+        root.saveFailed = exitCode === 0 || exitCode === 4
+      } else {
+        root.saveFailedKnown = false
+      }
+      if (root.saveFailedRefreshPending) {
+        root.saveFailedRefreshPending = false
+        Qt.callLater(root.refreshSaveFailed)
       }
     }
   }
@@ -455,7 +550,7 @@ BarWidget {
       }
 
       Button {
-        visible: root.persistenceEnabledKnown && root.persistenceEnabled
+        visible: root.persistenceEnabledKnown && root.persistenceInstalled
           && root.uninstallerAvailableKnown && root.uninstallerAvailable
         width: column.width
         bordered: true
@@ -478,7 +573,7 @@ BarWidget {
       }
 
       Text {
-        visible: root.persistenceEnabledKnown && root.persistenceEnabled
+        visible: root.persistenceEnabledKnown && root.persistenceInstalled
           && root.uninstallerAvailableKnown && !root.uninstallerAvailable
         width: column.width
         textFormat: Text.PlainText

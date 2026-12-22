@@ -20,6 +20,8 @@ runtime_files=(
   scripts/uninstall-persist.sh
   packaging/libexec/asus-fan-mode-persist
   packaging/systemd/asus-fan-mode-persist.service
+  packaging/systemd/asus-fan-mode-persist-save.service
+  packaging/systemd/asus-fan-mode-persist-watch.path
 )
 
 for file in "${runtime_files[@]}"; do
@@ -50,6 +52,10 @@ else
     "$dest/packaging/libexec/asus-fan-mode-persist"
   install -m 0644 "$src/packaging/systemd/asus-fan-mode-persist.service" \
     "$dest/packaging/systemd/asus-fan-mode-persist.service"
+  install -m 0644 "$src/packaging/systemd/asus-fan-mode-persist-save.service" \
+    "$dest/packaging/systemd/asus-fan-mode-persist-save.service"
+  install -m 0644 "$src/packaging/systemd/asus-fan-mode-persist-watch.path" \
+    "$dest/packaging/systemd/asus-fan-mode-persist-watch.path"
 fi
 
 omarchy plugin validate "$dest"

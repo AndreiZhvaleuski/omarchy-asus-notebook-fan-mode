@@ -1,0 +1,9 @@
+[Unit]
+Description=Save ASUS fan boost mode when it changes
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+StateDirectory=asus-fan-mode-persist
+ExecStart=/usr/local/libexec/asus-fan-mode-persist save
+TimeoutStartSec=5s

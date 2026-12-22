@@ -204,6 +204,65 @@ test_save_valid() {
   assert_no_leftovers "save 2: no temporary leftovers" "$state_dir"
 }
 
+test_save_noop_and_replace_invalid() {
+  start_case save-noop
+  mkdir -p -- "$state_dir"
+  printf '1\n' >"$state_dir/mode"
+  printf '1\n' >"$attr_path"
+  local inode_before inode_after
+  inode_before="$(stat -c '%i' -- "$state_dir/mode")"
+  run_helper "$attr_path" "$state_dir" save
+  inode_after="$(stat -c '%i' -- "$state_dir/mode")"
+  assert_status 0 "save no-op: exits 0"
+  assert_stdout_empty "save no-op: stdout is empty"
+  assert_file_eq "save no-op: state unchanged" $'1\n' "$state_dir/mode"
+  assert_contains "save no-op: logs already saved" "already saved" "$stderr_file"
+  if [[ $inode_before == "$inode_after" ]]; then
+    pass "save no-op: state file was not rewritten"
+  else
+    fail "save no-op: state file was rewritten (inode $inode_before -> $inode_after)"
+  fi
+  assert_no_leftovers "save no-op: no temporary leftovers" "$state_dir"
+
+  start_case save-replace-invalid
+  mkdir -p -- "$state_dir"
+  printf 'bogus\n' >"$state_dir/mode"
+  printf '2\n' >"$attr_path"
+  run_helper "$attr_path" "$state_dir" save
+  assert_status 0 "save invalid state: exits 0"
+  assert_stdout_empty "save invalid state: stdout is empty"
+  assert_file_eq "save invalid state: replaced with 2" $'2\n' "$state_dir/mode"
+  assert_path_mode "save invalid state: state file mode is 644" "$state_dir/mode" "644"
+  assert_contains "save invalid state: logs saved mode" "saved mode 2" "$stderr_file"
+  assert_no_leftovers "save invalid state: no temporary leftovers" "$state_dir"
+}
+
+test_save_retries_until_latest_is_stable() {
+  start_case save-retry
+  mkdir -p -- "$state_dir" "$case_dir/bin"
+  printf '1\n' >"$attr_path"
+  local real_mv marker="$case_dir/flipped" bin_dir="$case_dir/bin"
+  real_mv="$(command -v mv)"
+  cat >"$bin_dir/mv" <<EOF
+#!/bin/bash
+"$real_mv" "\$@" || exit \$?
+if [[ ! -e $(printf '%q' "$marker") ]]; then
+  : >$(printf '%q' "$marker")
+  printf '2\n' >$(printf '%q' "$attr_path")
+fi
+EOF
+  chmod +x -- "$bin_dir/mv"
+  helper_status=0
+  ASUS_FAN_BOOST_MODE_PATH="$attr_path" STATE_DIRECTORY="$state_dir" \
+    PATH="$bin_dir:$PATH" "$helper" save >"$stdout_file" 2>"$stderr_file" || \
+    helper_status=$?
+  assert_status 0 "save retry: exits 0"
+  assert_stdout_empty "save retry: stdout is empty"
+  assert_file_eq "save retry: saved latest mode 2" $'2\n' "$state_dir/mode"
+  assert_contains "save retry: logs saved mode 2" "saved mode 2" "$stderr_file"
+  assert_no_leftovers "save retry: no temporary leftovers" "$state_dir"
+}
+
 test_save_creates_state_dir() {
   start_case save-create-dir
   printf '1\n' >"$attr_path"
@@ -230,7 +289,7 @@ test_save_invalid_attribute() {
     printf '2\n' >"$state_dir/mode"
     printf '%s' "$raw" >"$attr_path"
     run_helper "$attr_path" "$state_dir" save
-    assert_status 0 "save invalid ($label): exits 0"
+    assert_status 1 "save invalid ($label): exits 1"
     assert_stdout_empty "save invalid ($label): stdout is empty"
     assert_file_eq "save invalid ($label): state unchanged" $'2\n' "$state_dir/mode"
     assert_contains "save invalid ($label): logs warning" "warning" "$stderr_file"
@@ -243,7 +302,7 @@ test_save_missing_attribute() {
   mkdir -p -- "$state_dir"
   printf '1\n' >"$state_dir/mode"
   run_helper "$attr_path" "$state_dir" save
-  assert_status 0 "save missing attr: exits 0"
+  assert_status 1 "save missing attr: exits 1"
   assert_stdout_empty "save missing attr: stdout is empty"
   assert_file_eq "save missing attr: state unchanged" $'1\n' "$state_dir/mode"
   assert_contains "save missing attr: logs warning" "warning" "$stderr_file"
@@ -251,7 +310,7 @@ test_save_missing_attribute() {
 
   start_case save-missing-attr-no-state
   run_helper "$attr_path" "$state_dir" save
-  assert_status 0 "save missing attr without state: exits 0"
+  assert_status 1 "save missing attr without state: exits 1"
   assert_stdout_empty "save missing attr without state: stdout is empty"
   assert_not_exists "save missing attr without state: state dir not created" "$state_dir"
 
@@ -263,7 +322,7 @@ test_save_missing_attribute() {
     chmod 000 -- "$attr_path"
     run_helper "$attr_path" "$state_dir" save
     chmod 0644 -- "$attr_path"
-    assert_status 0 "save unreadable attr: exits 0"
+    assert_status 1 "save unreadable attr: exits 1"
     assert_stdout_empty "save unreadable attr: stdout is empty"
     assert_file_eq "save unreadable attr: state unchanged" $'1\n' "$state_dir/mode"
     assert_contains "save unreadable attr: logs warning" "warning" "$stderr_file"
@@ -278,7 +337,7 @@ test_save_failures() {
   local bad_state="$blocker/state"
   printf 'not a directory\n' >"$blocker"
   run_helper "$attr_path" "$bad_state" save
-  assert_status 0 "save parent-is-file: exits 0"
+  assert_status 1 "save parent-is-file: exits 1"
   assert_stdout_empty "save parent-is-file: stdout is empty"
   assert_contains "save parent-is-file: logs warning" "warning" "$stderr_file"
   assert_not_exists "save parent-is-file: state not created" "$bad_state"
@@ -287,7 +346,7 @@ test_save_failures() {
   mkdir -p -- "$state_dir/mode"
   printf '1\n' >"$attr_path"
   run_helper "$attr_path" "$state_dir" save
-  assert_status 0 "save state-target-is-dir: exits 0"
+  assert_status 1 "save state-target-is-dir: exits 1"
   assert_stdout_empty "save state-target-is-dir: stdout is empty"
   assert_contains "save state-target-is-dir: logs warning" "warning" "$stderr_file"
   assert_dir_empty "save state-target-is-dir: directory untouched" "$state_dir/mode"
@@ -301,7 +360,7 @@ test_save_failures() {
     chmod 0555 -- "$state_dir"
     run_helper "$attr_path" "$state_dir" save
     chmod 0755 -- "$state_dir"
-    assert_status 0 "save unwritable state: exits 0"
+    assert_status 1 "save unwritable state: exits 1"
     assert_stdout_empty "save unwritable state: stdout is empty"
     assert_file_eq "save unwritable state: state unchanged" $'0\n' "$state_dir/mode"
     assert_contains "save unwritable state: logs warning" "warning" "$stderr_file"
@@ -315,7 +374,7 @@ test_save_failures() {
     chmod 0555 -- "$parent"
     run_helper "$attr_path" "$missing_state" save
     chmod 0755 -- "$parent"
-    assert_status 0 "save unwritable parent: exits 0"
+    assert_status 1 "save unwritable parent: exits 1"
     assert_stdout_empty "save unwritable parent: stdout is empty"
     assert_contains "save unwritable parent: logs warning" "warning" "$stderr_file"
     assert_not_exists "save unwritable parent: state dir not created" "$missing_state"
@@ -370,7 +429,7 @@ test_restore_invalid_state() {
     printf '%s' "$raw" >"$state_dir/mode"
     printf '0\n' >"$attr_path"
     run_helper "$attr_path" "$state_dir" restore
-    assert_status 0 "restore invalid ($label): exits 0"
+    assert_status 1 "restore invalid ($label): exits 1"
     assert_stdout_empty "restore invalid ($label): stdout is empty"
     assert_file_eq "restore invalid ($label): attribute unchanged" $'0\n' "$attr_path"
     assert_contains "restore invalid ($label): logs warning" "warning" "$stderr_file"
@@ -407,7 +466,7 @@ test_restore_missing_state() {
     printf '1\n' >"$attr_path"
     run_helper "$attr_path" "$state_dir" restore
     chmod 0644 -- "$state_dir/mode"
-    assert_status 0 "restore unreadable state: exits 0"
+    assert_status 1 "restore unreadable state: exits 1"
     assert_stdout_empty "restore unreadable state: stdout is empty"
     assert_file_eq "restore unreadable state: attribute unchanged" $'1\n' "$attr_path"
     assert_contains "restore unreadable state: logs warning" "warning" "$stderr_file"
@@ -420,7 +479,7 @@ test_restore_missing_attribute() {
   mkdir -p -- "$state_dir"
   printf '1\n' >"$state_dir/mode"
   run_helper "$attr_path" "$state_dir" restore
-  assert_status 0 "restore missing attribute: exits 0"
+  assert_status 1 "restore missing attribute: exits 1"
   assert_stdout_empty "restore missing attribute: stdout is empty"
   assert_not_exists "restore missing attribute: attribute still absent" "$attr_path"
   assert_contains "restore missing attribute: logs warning" "warning" "$stderr_file"
@@ -439,7 +498,7 @@ test_restore_unwritable_attribute() {
   chmod 0444 -- "$attr_path"
   run_helper "$attr_path" "$state_dir" restore
   chmod 0644 -- "$attr_path"
-  assert_status 0 "restore unwritable attribute: exits 0"
+  assert_status 1 "restore unwritable attribute: exits 1"
   assert_stdout_empty "restore unwritable attribute: stdout is empty"
   assert_file_eq "restore unwritable attribute: attribute unchanged" $'1\n' "$attr_path"
   assert_contains "restore unwritable attribute: logs warning" "warning" "$stderr_file"
@@ -452,7 +511,7 @@ test_restore_directory_attribute() {
   printf '2\n' >"$state_dir/mode"
   mkdir -p -- "$attr_path"
   run_helper "$attr_path" "$state_dir" restore
-  assert_status 0 "restore directory attribute: exits 0"
+  assert_status 1 "restore directory attribute: exits 1"
   assert_stdout_empty "restore directory attribute: stdout is empty"
   assert_is_dir "restore directory attribute: directory kept" "$attr_path"
   assert_dir_empty "restore directory attribute: directory untouched" "$attr_path"
@@ -521,6 +580,8 @@ test_extra_arguments() {
 }
 
 test_save_valid
+test_save_noop_and_replace_invalid
+test_save_retries_until_latest_is_stable
 test_save_creates_state_dir
 test_save_invalid_attribute
 test_save_missing_attribute
