@@ -1,5 +1,5 @@
 [Unit]
-Description=Save and restore ASUS fan boost mode across reboots
+Description=Restore ASUS fan boost mode at boot and save it as a shutdown fallback
 After=systemd-udevd.service systemd-udev-trigger.service systemd-modules-load.service
 Wants=systemd-udev-trigger.service
 

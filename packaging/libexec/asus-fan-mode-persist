@@ -6,12 +6,17 @@ mode_path="${ASUS_FAN_BOOST_MODE_PATH:-/sys/devices/platform/asus-nb-wmi/fan_boo
 state_dir="${STATE_DIRECTORY:-/var/lib/asus-fan-mode-persist}"
 state_file="$state_dir/mode"
 tmp=""
+save_attempts=10
 
-cleanup() {
+cleanup_tmp() {
   if [[ -n $tmp ]]; then
     rm -f -- "$tmp" 2>/dev/null || true
     tmp=""
   fi
+}
+
+cleanup() {
+  cleanup_tmp
 }
 trap cleanup EXIT
 
@@ -61,50 +66,75 @@ read_mode_file() {
   printf '%s' "$mode"
 }
 
-save_mode() {
-  local mode
-  if [[ ! -f $mode_path || ! -r $mode_path ]]; then
-    warn "attribute $mode_path is missing or unreadable; not saving"
-    return 0
-  fi
-  if ! mode="$(read_mode_file "$mode_path")"; then
-    warn "attribute $mode_path does not contain a valid mode (0, 1, or 2); not saving"
-    return 0
-  fi
+write_state_file() {
+  local mode=$1
   if ! mkdir -p -m 0755 -- "$state_dir" 2>/dev/null; then
     warn "cannot create state directory $state_dir; not saving"
-    return 0
+    return 1
   fi
   if [[ -e $state_file && ! -f $state_file ]]; then
     warn "state path $state_file is not a regular file; not saving"
-    return 0
+    return 1
   fi
   if ! tmp="$(mktemp -- "$state_dir/.mode.XXXXXX" 2>/dev/null)"; then
     tmp=""
     warn "cannot create temporary state file in $state_dir; not saving"
-    return 0
+    return 1
   fi
   if ! printf '%s\n' "$mode" >"$tmp" 2>/dev/null; then
+    cleanup_tmp
     warn "cannot write temporary state file in $state_dir; not saving"
-    return 0
+    return 1
   fi
   if ! chmod 0644 -- "$tmp" 2>/dev/null; then
+    cleanup_tmp
     warn "cannot set permissions on temporary state file in $state_dir; not saving"
-    return 0
+    return 1
   fi
   if ! mv -f -- "$tmp" "$state_file" 2>/dev/null; then
+    cleanup_tmp
     warn "cannot publish state file $state_file; not saving"
-    return 0
+    return 1
   fi
   tmp=""
-  log "saved mode $mode"
+}
+
+save_mode() {
+  local mode saved current attempt
+  for ((attempt = 1; attempt <= save_attempts; attempt++)); do
+    if ! mode="$(read_mode_file "$mode_path")"; then
+      warn "attribute $mode_path is missing, unreadable, or does not contain a valid mode (0, 1, or 2); not saving"
+      return 1
+    fi
+    if saved="$(read_mode_file "$state_file")" && [[ $saved == "$mode" ]]; then
+      log "mode $mode already saved"
+      return 0
+    fi
+    if ! write_state_file "$mode"; then
+      return 1
+    fi
+    if ! current="$(read_mode_file "$mode_path")"; then
+      warn "attribute $mode_path became unavailable while saving mode $mode"
+      return 1
+    fi
+    if [[ $current == "$mode" ]]; then
+      log "saved mode $mode"
+      return 0
+    fi
+  done
+  warn "attribute $mode_path kept changing while saving; saved an intermediate mode, not retrying further"
+  return 1
 }
 
 restore_mode() {
   local mode attempt
-  if ! mode="$(read_mode_file "$state_file")"; then
-    warn "state file $state_file is missing, unreadable, or invalid; not restoring"
+  if [[ ! -e $state_file ]]; then
+    warn "state file $state_file is missing; not restoring"
     return 0
+  fi
+  if ! mode="$(read_mode_file "$state_file")"; then
+    warn "state file $state_file is unreadable, not a regular file, or does not contain a valid mode (0, 1, or 2); not restoring"
+    return 1
   fi
   for attempt in {1..50}; do
     if [[ -e $mode_path && -w $mode_path ]]; then
@@ -116,13 +146,14 @@ restore_mode() {
   done
   if [[ ! -e $mode_path || ! -w $mode_path ]]; then
     warn "attribute $mode_path is not available or writable; not restoring"
-    return 0
+    return 1
   fi
   if ! printf '%s\n' "$mode" >"$mode_path" 2>/dev/null; then
     warn "cannot write mode $mode to $mode_path; not restoring"
-    return 0
+    return 1
   fi
   log "restored mode $mode"
+  return 0
 }
 
 if [[ $# -ne 1 ]]; then

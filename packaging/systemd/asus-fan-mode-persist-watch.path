@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch ASUS fan boost mode changes
+
+[Path]
+PathModified=/sys/devices/platform/asus-nb-wmi/fan_boost_mode
+Unit=asus-fan-mode-persist-save.service
+TriggerLimitIntervalSec=0
+TriggerLimitBurst=0
+
+[Install]
+WantedBy=multi-user.target
