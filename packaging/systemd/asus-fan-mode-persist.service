@@ -1,0 +1,15 @@
+[Unit]
+Description=Save and restore ASUS fan boost mode across reboots
+After=systemd-udevd.service systemd-udev-trigger.service systemd-modules-load.service
+Wants=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StateDirectory=asus-fan-mode-persist
+ExecStart=/usr/local/libexec/asus-fan-mode-persist restore
+ExecStop=/usr/local/libexec/asus-fan-mode-persist save
+TimeoutStopSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -7,11 +7,13 @@ when you cycle it, and shows a large vertical OSD with the new mode.
 ## Features
 
 - Live bar glyph with an optional mode label.
-- Popup listing all three modes: Silent, Balanced, Turbo.
+- Popup listing all three modes: Silent, Balanced, Overboost.
 - Follows <kbd>Fn</kbd>+<kbd>F5</kbd> changes through the kernel's `sysfs_notify`,
   so the bar stays event-driven instead of polling.
 - Large vertical OSD with the fan icon above the mode name, on a glassy
   theme-bordered card with Hyprland blur behind it.
+- Optional root-installed systemd companion that remembers the mode across a
+  clean reboot, with a popup status footer and one-click enable action.
 - English and Russian localization.
 
 ## Requirements
@@ -50,22 +52,35 @@ omarchy bar move io.github.andreizhvaleuski.asus-notebook-fan-mode --section rig
 ```
 
 `scripts/install.sh` copies only the runtime files (`manifest.json`,
-`BarWidget.qml`, `Osd.qml`, `osd-glass.sh`, and `i18n/*.json`) into
+`BarWidget.qml`, `Osd.qml`, `osd-glass.sh`, and `i18n/*.json`) plus installer
+data for the popup's enable action (`scripts/install-persist.sh`,
+`scripts/uninstall-persist.sh`, `packaging/libexec/asus-fan-mode-persist`, and
+`packaging/systemd/asus-fan-mode-persist.service`) into
 `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/io.github.andreizhvaleuski.asus-notebook-fan-mode/`,
-validates the result, and asks the shell to rescan plugins. When the repository already
-*is* the live plugin directory (the case after `omarchy plugin add`), it skips
-the copy and only validates and rescans.
+preserving relative paths and executable modes. The installer data is copied as
+data only; `omarchy-shell` never loads it, and root never executes the
+plugin-directory copies. It then validates the result and asks the shell to
+rescan plugins. When the repository already *is* the live plugin directory (the
+case after `omarchy plugin add`), it skips the copy and only validates and
+rescans.
 
 ### Local development
 
 ```bash
-make -f scripts/Makefile install    # sync into ~/.config/omarchy/plugins/io.github.andreizhvaleuski.asus-notebook-fan-mode
-make -f scripts/Makefile validate   # omarchy plugin validate .
-make -f scripts/Makefile look       # render every visual state into preview/
+make -f scripts/Makefile install            # sync into ~/.config/omarchy/plugins/io.github.andreizhvaleuski.asus-notebook-fan-mode
+make -f scripts/Makefile validate           # omarchy plugin validate .
+make -f scripts/Makefile look               # render every visual state into preview/
+make -f scripts/Makefile install-persist    # install/enable the optional persistence companion (prompts for sudo)
+make -f scripts/Makefile uninstall-persist  # remove the companion, preserving saved state
+make -f scripts/Makefile test-persist       # run the persistence helper tests
 ```
 
 `look` writes three previews to the ignored `preview/` directory:
-`turbo.png`, `balanced.png`, and `silent.png`.
+`overboost.png`, `balanced.png`, and `silent.png`.
+
+Plugin changes are verified with `validate` and `look`; persistence helper
+changes additionally run `test-persist` (plus `bash -n` and optional
+`shellcheck`).
 
 ## Configuration
 
@@ -108,11 +123,76 @@ Nothing under `/usr/share/omarchy` or `~/.config/hypr` is edited.
 
 ## Safety
 
-- Reads `/sys/devices/platform/asus-nb-wmi/fan_boost_mode` only; never writes
-  it.
-- <kbd>Fn</kbd>+<kbd>F5</kbd> remains the only way to change modes.
-- No root, `sudo`, udev rules, sudoers entries, polkit prompts, daemons, or
-  embedded-controller access.
+- **Plugin runtime (QML):** reads
+  `/sys/devices/platform/asus-nb-wmi/fan_boost_mode` only; never writes it, and
+  never invokes root, `sudo`, or `pkexec`. It installs no daemons, udev rules,
+  sudoers entries, or polkit prompts, and has no embedded-controller access.
+  <kbd>Fn</kbd>+<kbd>F5</kbd> remains the only runtime way to change modes.
+- **Opt-in persistence companion:** the only component permitted to write
+  `fan_boost_mode`, and only in its boot-time `restore` action. Its `save`
+  action reads the driver and writes only the state file
+  `/var/lib/asus-fan-mode-persist/mode`. Its root-owned files are installed
+  explicitly by you through the `sudo` installer; the plugin's own status checks
+  are read-only.
+
+## Remember the fan mode across reboots (optional)
+
+The plugin itself is read-only. An optional, explicitly installed root-owned
+systemd companion remembers the active mode (the saved value `0`, `1`, or `2`)
+across a clean shutdown or reboot: it saves the mode at clean shutdown and
+restores it at boot. There is no continuous watcher in this version, so a hard
+power loss or hard crash keeps the previously saved mode. On a first boot with
+no saved state, restore is a no-op and leaves the firmware default in place.
+
+Install or remove it from a repository checkout. Run these interactively as
+your user; they prompt for `sudo` as needed:
+
+```bash
+./scripts/install-persist.sh                # or: make -f scripts/Makefile install-persist
+./scripts/uninstall-persist.sh              # or: make -f scripts/Makefile uninstall-persist
+./scripts/uninstall-persist.sh --purge      # also remove the saved state
+```
+
+The installer places two root-owned files:
+
+- helper `packaging/libexec/asus-fan-mode-persist` at
+  `/usr/local/libexec/asus-fan-mode-persist` (mode `0755`, `root:root`)
+- unit `packaging/systemd/asus-fan-mode-persist.service` at
+  `/etc/systemd/system/asus-fan-mode-persist.service` (mode `0644`,
+  `root:root`)
+
+and enables and starts `asus-fan-mode-persist.service`. The unit is a `oneshot`
+service held active with `RemainAfterExit=yes` so it can save the mode at
+shutdown; there is no resident daemon, and no udev, polkit, or sudoers changes
+are made.
+
+Saved state lives at `/var/lib/asus-fan-mode-persist/mode`. Uninstall preserves
+it by default; `--purge` removes `/var/lib/asus-fan-mode-persist/`. Re-run the
+installer only when `packaging/` or the installer changed; it is not needed for
+QML/i18n-only plugin updates.
+
+### Popup status and enable action
+
+The popup footer shows whether boot persistence is enabled and which mode is
+saved. Its status can be:
+
+- `Off` — the service is not enabled or not installed.
+- `On` — enabled and active, with the saved mode (or "Saves on the next clean
+  shutdown" before the first save).
+- `Needs attention` — enabled but the service is inactive or failed.
+- `Unknown` — the systemd status could not be read.
+
+The status is checked read-only when the popup opens and at startup, with no
+polling. When the installer files are present, the footer offers a one-click
+**Enable boot persistence…** (or **Repair persistence…** when the service needs
+attention) action. Clicking it opens a visible terminal in the plugin directory
+and runs `./scripts/install-persist.sh` as your user; the installer asks for
+`sudo` there. If the installer sources are missing, the popup shows the
+equivalent command to run from a repository checkout instead of a dead button.
+
+Manual runtime-copy installs include the installer and packaging source files
+as data so the popup action works. The plugin never executes those copies as
+root; only the root-owned copies installed by the installer are used by systemd.
 
 ## Fan modes
 
@@ -121,7 +201,7 @@ The kernel attribute uses the following values:
 | Value | Mode |
 | --- | --- |
 | `0` | Balanced |
-| `1` | Turbo (kernel `overboost`) |
+| `1` | Overboost (kernel `overboost`) |
 | `2` | Silent |
 
 Anything else, or a missing file, is treated as unknown and hides the widget.
@@ -143,6 +223,16 @@ repository keeps the `omarchy-<name>` convention and is named
 
 ```bash
 omarchy plugin remove io.github.andreizhvaleuski.asus-notebook-fan-mode
+```
+
+Removing the plugin with `omarchy plugin remove ...` removes the plugin
+directory, including its copied installer data, and does not remove the optional
+persistence companion. If you installed it, remove it separately from a
+repository checkout — either before removing the plugin or from a fresh clone:
+
+```bash
+./scripts/uninstall-persist.sh
+./scripts/uninstall-persist.sh --purge  # also remove /var/lib/asus-fan-mode-persist/
 ```
 
 The glass toggle file is left in place so a reinstall keeps it; to remove it
