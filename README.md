@@ -201,23 +201,29 @@ shows the current mode. Its status can be:
 - `Needs attention` — persistence is partially installed, a unit is inactive or
   failed, saving failed, or the current mode does not match the saved state.
   A concise detail line explains the failure, with **Repair persistence…**.
-- `Unknown` — the systemd status or saved state could not be read.
+- `Unknown` — the systemd status or saved state could not be read. Offers
+  **Check again**, which re-runs the read-only status checks and reloads the
+  saved state file (no terminal or `sudo`).
+
+When the title and status do not fit on one line (for example the Russian
+`Needs attention` label), the status stacks under the title.
 
 After a mode change, a short 2-second settle window lets the save unit and state
 file catch up before a saved-mode mismatch is reported, so cycling modes with
 the popup open does not briefly flash `Needs attention`.
 
 The status is checked read-only when the popup opens and at startup, with no
-polling. When the installer files are present, the footer offers a one-click
-**Enable boot persistence…** (or **Repair persistence…** when attention is
-needed) action. When persistence is installed — including while it needs
-attention — the footer also offers **Uninstall boot persistence…**. Clicking
-either action opens a visible terminal in the plugin directory and runs
-`./scripts/install-persist.sh` or `./scripts/uninstall-persist.sh` as your user;
-the script asks for `sudo` there. The uninstall action preserves saved state,
-matching `./scripts/uninstall-persist.sh` without `--purge`. If a script is
-missing, the popup shows the equivalent command to run from a repository
-checkout instead of a dead button.
+polling. For `Off` and `Needs attention`, when the installer files are present,
+the footer offers a one-click **Enable persistence…** or **Repair persistence…**
+action. When persistence is installed — including while it needs attention or
+its status is unknown — the footer also offers a small secondary **Uninstall
+persistence…** text link. Clicking either action opens a visible terminal in
+the plugin directory and runs `./scripts/install-persist.sh` or
+`./scripts/uninstall-persist.sh` as your user; the script asks for `sudo`
+there. The uninstall action preserves saved state, matching
+`./scripts/uninstall-persist.sh` without `--purge`. If a script is missing, the
+popup shows the equivalent command to run from a repository checkout instead of
+a dead action.
 
 Manual runtime-copy installs include the installer and packaging source files
 as data so the popup action works. The plugin never executes those copies as

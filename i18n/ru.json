@@ -16,8 +16,9 @@
   "popup.persistence.saveFailed": "Последнее сохранение не удалось",
   "popup.persistence.incomplete": "Службы сохранения нужно обновить",
   "popup.persistence.inactive": "Служба не активна",
-  "popup.persistence.enable": "Включить сохранение при загрузке…",
+  "popup.persistence.enable": "Включить сохранение…",
   "popup.persistence.repair": "Исправить сохранение…",
-  "popup.persistence.uninstall": "Удалить сохранение при загрузке…",
+  "popup.persistence.uninstall": "Удалить сохранение…",
+  "popup.persistence.checkAgain": "Проверить снова",
   "popup.persistence.commandHint": "Запустите из репозитория: %1"
 }

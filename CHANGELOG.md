@@ -4,6 +4,27 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.2 - 2026-12-23
+
+### Changed
+
+- Shortened the persistence action labels to `Enable persistence…` /
+  `Включить сохранение…` and `Uninstall persistence…` /
+  `Удалить сохранение…` so they fit without auto-shrinking.
+- Gave `Unknown` its own read-only **Check again** / **Проверить снова**
+  action that re-runs the persistence status checks and reloads the saved state
+  file; the installer command hint is now limited to `Off` and
+  `Needs attention`.
+- Made **Uninstall persistence…** a small muted right-aligned text link below
+  the primary action instead of a second full-width button; healthy `On` shows
+  only that link.
+
+### Fixed
+
+- The footer status row now measures its title and status with `TextMetrics`
+  and stacks the status left-aligned under the title when both do not fit,
+  removing the Russian `Needs attention` / `Unknown` overlap.
+
 ## 1.3.1 - 2026-12-23
 
 ### Changed
