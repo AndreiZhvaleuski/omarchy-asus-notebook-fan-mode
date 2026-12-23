@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "io.github.andreizhvaleuski.asus-notebook-fan-mode",
   "name": "ASUS Notebook Fan Mode",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": "Andrei Zhvaleuski",
-  "description": "Shows the ASUS notebook fan profile, follows Fn+F5, and draws a vertical fan-mode OSD",
+  "description": "Shows the ASUS notebook fan boost mode, follows Fn+F5, and draws a vertical fan-mode OSD",
   "kinds": ["bar-widget", "panel"],
   "keepLoaded": true,
   "entryPoints": {
@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "ASUS Notebook Fan Mode",
-    "description": "Shows the ASUS notebook fan profile and follows Fn+F5",
+    "description": "Shows the ASUS notebook fan boost mode and follows Fn+F5",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "right",

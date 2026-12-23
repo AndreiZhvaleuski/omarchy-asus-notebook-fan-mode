@@ -1,13 +1,13 @@
 # omarchy-asus-notebook-fan-mode
 
-A read-only ASUS notebook fan-profile indicator for the [Omarchy](https://omarchy.org)
+A read-only ASUS notebook fan boost mode indicator for the [Omarchy](https://omarchy.org)
 bar. It reads the laptop's current fan mode, follows <kbd>Fn</kbd>+<kbd>F5</kbd>
 when you cycle it, and shows a large vertical OSD with the new mode.
 
 ## Features
 
 - Live bar glyph with an optional mode label.
-- Popup listing all three modes: Silent, Balanced, Overboost.
+- Popup listing all three modes: Silent, Normal, Overboost.
 - Follows <kbd>Fn</kbd>+<kbd>F5</kbd> changes through the kernel's `sysfs_notify`,
   so the bar stays event-driven instead of polling.
 - Large vertical OSD with the fan icon above the mode name, on a glassy
@@ -20,7 +20,7 @@ when you cycle it, and shows a large vertical OSD with the new mode.
 ## Requirements
 
 - Omarchy with the Omarchy shell.
-- An ASUS laptop that exposes the platform fan profile at
+- An ASUS laptop that exposes the platform fan boost mode at
   `/sys/devices/platform/asus-nb-wmi/fan_boost_mode`.
 
 Tested on an ASUS TUF Gaming FX504GE. Other ASUS models whose `asus-nb-wmi`
@@ -77,7 +77,7 @@ make -f scripts/Makefile test-persist       # run the persistence helper tests
 ```
 
 `look` writes three previews to the ignored `preview/` directory:
-`overboost.png`, `balanced.png`, and `silent.png`.
+`overboost.png`, `normal.png`, and `silent.png`.
 
 Plugin changes are verified with `validate` and `look`; persistence helper
 changes additionally run `test-persist` (plus `bash -n` and optional
@@ -203,6 +203,10 @@ shows the current mode. Its status can be:
   A concise detail line explains the failure, with **Repair persistence…**.
 - `Unknown` — the systemd status or saved state could not be read.
 
+After a mode change, a short 2-second settle window lets the save unit and state
+file catch up before a saved-mode mismatch is reported, so cycling modes with
+the popup open does not briefly flash `Needs attention`.
+
 The status is checked read-only when the popup opens and at startup, with no
 polling. When the installer files are present, the footer offers a one-click
 **Enable boot persistence…** (or **Repair persistence…** when attention is
@@ -225,7 +229,7 @@ The kernel attribute uses the following values:
 
 | Value | Mode |
 | --- | --- |
-| `0` | Balanced |
+| `0` | Normal |
 | `1` | Overboost (kernel `overboost`) |
 | `2` | Silent |
 
