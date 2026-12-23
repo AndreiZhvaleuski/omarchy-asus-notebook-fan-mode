@@ -15,7 +15,7 @@ BarWidget {
   readonly property string saveService: "asus-fan-mode-persist-save.service"
   readonly property string watchUnit: "asus-fan-mode-persist-watch.path"
 
-  // -1 = unknown, 0 = balanced, 1 = overboost, 2 = silent.
+  // -1 = unknown, 0 = normal, 1 = overboost, 2 = silent.
   // previewMode lets `omarchy agent look plugin --set previewMode=N` render
   // each visual state without touching the fan mode or waiting for Fn+F5.
   property int previewMode: -1
@@ -44,6 +44,7 @@ BarWidget {
 
   property bool popupOpen: false
   property int lastAnnouncedMode: -1
+  property bool modeSaveSettling: false
 
   // Persistence status, read-only: systemctl exit codes and the saved-state
   // file. Unknown until a query actually succeeds, so we never claim Off/On
@@ -85,7 +86,7 @@ BarWidget {
     if (!root.persistenceActive) return "attention"
     if (!root.saveFailedKnown) return "unknown"
     if (root.saveFailed) return "attention"
-    if (root.mode >= 0 && root.savedMode !== root.mode) return "attention"
+    if (root.mode >= 0 && root.savedMode !== root.mode && !root.modeSaveSettling) return "attention"
     return "on"
   }
 
@@ -109,7 +110,7 @@ BarWidget {
         return strings.t("popup.persistence.incomplete")
       if (root.persistenceActiveKnown && !root.persistenceActive)
         return strings.t("popup.persistence.inactive")
-      if (root.mode >= 0 && root.savedMode !== root.mode)
+      if (root.mode >= 0 && root.savedMode !== root.mode && !root.modeSaveSettling)
         return strings.t("popup.persistence.notSaved")
       if (root.saveFailedKnown && root.saveFailed)
         return strings.t("popup.persistence.saveFailed")
@@ -207,7 +208,7 @@ BarWidget {
   function labelFor(value) {
     if (value === 2) return strings.t("mode.silent")
     if (value === 1) return strings.t("mode.overboost")
-    if (value === 0) return strings.t("mode.balanced")
+    if (value === 0) return strings.t("mode.normal")
     return strings.t("mode.unknown")
   }
 
@@ -277,7 +278,25 @@ BarWidget {
     }
     if (root.lastAnnouncedMode === root.mode) return
     root.lastAnnouncedMode = root.mode
+    // The path-triggered save unit and the watched state file need a moment to
+    // catch up after a mode change. Hold the mismatch check during that window
+    // so the popup does not flash "Needs attention" before the save lands.
+    root.modeSaveSettling = true
+    saveSettleTimer.restart()
     if (!root.popupOpen) root.announce()
+  }
+
+  Timer {
+    id: saveSettleTimer
+    interval: 2000
+    repeat: false
+    onTriggered: {
+      root.modeSaveSettling = false
+      if (root.popupOpen) {
+        root.refreshPersistenceStatus()
+        stateFile.reload()
+      }
+    }
   }
 
   Process {
@@ -435,25 +454,52 @@ BarWidget {
       width: parent.width
       spacing: Style.space(4)
 
-      Text {
-        textFormat: Text.PlainText
-        text: strings.t("popup.title")
-        color: Commons.Color.popups.text
-        font.family: Style.font.family
-        font.pixelSize: Style.font.subtitle
-        font.bold: true
-      }
+      Item {
+        id: header
+        width: column.width
+        height: Math.max(headerTitle.implicitHeight, shortcutBox.height)
 
-      Text {
-        textFormat: Text.PlainText
-        text: strings.t("popup.hint")
-        color: Util.alpha(Commons.Color.popups.text, 0.7)
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
+        Text {
+          id: headerTitle
+          textFormat: Text.PlainText
+          anchors.left: parent.left
+          anchors.right: shortcutBox.left
+          anchors.rightMargin: Style.space(10)
+          anchors.verticalCenter: parent.verticalCenter
+          text: strings.t("popup.title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+          wrapMode: Text.NoWrap
+          elide: Text.ElideRight
+        }
+
+        BorderSurface {
+          id: shortcutBox
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          width: shortcutText.implicitWidth + Style.space(16)
+          height: shortcutText.implicitHeight + Style.space(8)
+          radius: Style.cornerRadius
+          color: Util.alpha(Commons.Color.popups.text, 0.06)
+          borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+
+          Text {
+            id: shortcutText
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: strings.t("popup.shortcut")
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+        }
       }
 
       Repeater {
-        model: [2, 0, 1] // Silent, Balanced, Overboost
+        model: [2, 0, 1] // Silent, Normal, Overboost
         delegate: Rectangle {
           id: modeRow
           required property var modelData

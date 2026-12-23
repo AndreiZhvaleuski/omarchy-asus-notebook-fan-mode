@@ -4,6 +4,24 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.1 - 2026-12-23
+
+### Changed
+
+- Renamed the Balanced mode label to Normal (`Обычный`) to match the kernel's
+  `normal` value, including its i18n key and preview filename.
+- Shortened the bar tooltip to `<mode> · Fn + F5` in both languages.
+- Renamed the popup heading to `ASUS Fan Boost Mode`
+  (`Режим ASUS Fan Boost`) and moved the `Fn + F5` shortcut from the subtitle
+  into a boxed hint beside the heading.
+
+### Fixed
+
+- Cycling the fan mode while the popup is open no longer briefly flashes
+  `Needs attention` before the path-triggered save unit and state file catch up;
+  a saved-mode mismatch is held during a 2-second settle window after a mode
+  change and is reported only if it still exists when the window ends.
+
 ## 1.3.0 - 2026-12-22
 
 ### Added
