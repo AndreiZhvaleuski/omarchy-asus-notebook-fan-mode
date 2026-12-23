@@ -163,6 +163,11 @@ BarWidget {
     root.refreshSaveFailed()
   }
 
+  function recheckPersistence() {
+    root.refreshPersistenceStatus()
+    stateFile.reload()
+  }
+
   function refreshInstaller() {
     if (installerProc.running) root.installerRefreshPending = true
     else installerProc.running = true
@@ -545,14 +550,36 @@ BarWidget {
       }
 
       Item {
+        id: persistenceStatusRow
+        readonly property real statusGap: Style.space(10)
+        readonly property bool stacked: persistenceTitleMetrics.advanceWidth
+          + persistenceStatusMetrics.advanceWidth + statusGap > width
         width: column.width
-        height: Math.max(persistenceTitle.implicitHeight, persistenceStatusLabel.implicitHeight)
+        height: stacked
+          ? persistenceTitle.implicitHeight + Style.space(2) + persistenceStatusLabel.implicitHeight
+          : Math.max(persistenceTitle.implicitHeight, persistenceStatusLabel.implicitHeight)
+
+        TextMetrics {
+          id: persistenceTitleMetrics
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          text: strings.t("popup.persistence.title")
+        }
+
+        TextMetrics {
+          id: persistenceStatusMetrics
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          text: root.persistenceStatusText
+        }
 
         Text {
           id: persistenceTitle
           textFormat: Text.PlainText
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
+          x: 0
+          y: persistenceStatusRow.stacked
+            ? 0
+            : Math.round((persistenceStatusRow.height - implicitHeight) / 2)
           text: strings.t("popup.persistence.title")
           color: Commons.Color.popups.text
           font.family: Style.font.family
@@ -562,8 +589,12 @@ BarWidget {
         Text {
           id: persistenceStatusLabel
           textFormat: Text.PlainText
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
+          x: persistenceStatusRow.stacked
+            ? 0
+            : persistenceStatusRow.width - implicitWidth
+          y: persistenceStatusRow.stacked
+            ? persistenceTitle.y + persistenceTitle.implicitHeight + Style.space(2)
+            : Math.round((persistenceStatusRow.height - implicitHeight) / 2)
           text: root.persistenceStatusText
           color: root.persistenceStatusColor
           font.family: Style.font.family
@@ -583,32 +614,48 @@ BarWidget {
       }
 
       Button {
-        visible: root.persistenceStatus !== "on" && root.installerAvailableKnown
-          && root.installerAvailable
+        visible: root.persistenceStatus === "unknown"
+          || (root.installerAvailableKnown && root.installerAvailable
+              && root.persistenceStatus !== "on")
         width: column.width
         bordered: true
         leftAlign: true
-        text: root.persistenceStatus === "attention"
-          ? strings.t("popup.persistence.repair")
-          : strings.t("popup.persistence.enable")
+        text: root.persistenceStatus === "unknown"
+          ? strings.t("popup.persistence.checkAgain")
+          : root.persistenceStatus === "attention"
+            ? strings.t("popup.persistence.repair")
+            : strings.t("popup.persistence.enable")
         foreground: Commons.Color.popups.text
-        onClicked: root.launchInstaller()
+        onClicked: {
+          if (root.persistenceStatus === "unknown") root.recheckPersistence()
+          else root.launchInstaller()
+        }
       }
 
-      Button {
+      Item {
+        id: uninstallRow
         visible: root.persistenceEnabledKnown && root.persistenceInstalled
           && root.uninstallerAvailableKnown && root.uninstallerAvailable
         width: column.width
-        bordered: true
-        leftAlign: true
-        text: strings.t("popup.persistence.uninstall")
-        foreground: Commons.Color.popups.text
-        onClicked: root.launchUninstaller()
+        height: visible ? uninstallButton.implicitHeight : 0
+
+        Button {
+          id: uninstallButton
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          bordered: false
+          horizontalPadding: 0
+          verticalPadding: Style.space(3)
+          text: strings.t("popup.persistence.uninstall")
+          foreground: Util.alpha(Commons.Color.popups.text, 0.7)
+          fontSize: Style.font.caption
+          onClicked: root.launchUninstaller()
+        }
       }
 
       Text {
-        visible: root.persistenceStatus !== "on" && root.installerAvailableKnown
-          && !root.installerAvailable
+        visible: (root.persistenceStatus === "off" || root.persistenceStatus === "attention")
+          && root.installerAvailableKnown && !root.installerAvailable
         width: column.width
         textFormat: Text.PlainText
         wrapMode: Text.Wrap

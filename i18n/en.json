@@ -16,8 +16,9 @@
   "popup.persistence.saveFailed": "Last save failed",
   "popup.persistence.incomplete": "Persistence units need updating",
   "popup.persistence.inactive": "Service is not active",
-  "popup.persistence.enable": "Enable boot persistence…",
+  "popup.persistence.enable": "Enable persistence…",
   "popup.persistence.repair": "Repair persistence…",
-  "popup.persistence.uninstall": "Uninstall boot persistence…",
+  "popup.persistence.uninstall": "Uninstall persistence…",
+  "popup.persistence.checkAgain": "Check again",
   "popup.persistence.commandHint": "Run from the repository: %1"
 }
